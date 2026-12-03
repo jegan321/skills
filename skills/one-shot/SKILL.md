@@ -12,6 +12,6 @@ metadata:
 3. Fetch the Jira ticket details using `fetch-jira-issue`.
 4. Implement the code changes and run relevant checks.
 5. Commit and push the branch to `origin`.
-6. Create a merge request titled `<TICKET>: <Jira Ticket Title>`. Add a description that includes a short summary of the changes.
+6. Create a merge request titled `<TICKET>: <Jira Ticket Title>`. The MR descriptions should include a short summary of changes and what validation was done to prove the code works.
 7. Display the merge request link to the user.
 7. If the Jira ticket is in the backlog or to do status, tell the user they need to update that.
