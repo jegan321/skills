@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Validate review analysis and render a standalone HTML report."""
+
+import argparse
+from datetime import datetime
+import json
+from pathlib import Path
+import sys
+from urllib.parse import urlsplit
+
+
+SEVERITIES = ("CRITICAL", "MAJOR", "MINOR", "NIT PICK", "FALSE POSITIVE", "ALREADY FIXED")
+REQUIRED = {"id", "author", "timestamp", "description", "comment", "severity", "analysis", "advice", "prompt"}
+OPTIONAL = {"url", "file", "line"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def nonempty(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def validate(report):
+    require(isinstance(report, dict), "report must be an object")
+    require(set(report) == {"title", "comments"}, "report must contain only title and comments")
+    require(nonempty(report["title"]), "title must be a nonempty string")
+    require(isinstance(report["comments"], list), "comments must be an array")
+    ids = set()
+    for index, comment in enumerate(report["comments"]):
+        where = f"comments[{index}]"
+        require(isinstance(comment, dict), f"{where} must be an object")
+        require(REQUIRED <= set(comment), f"{where} missing fields: {', '.join(sorted(REQUIRED - set(comment)))}")
+        require(not (set(comment) - REQUIRED - OPTIONAL), f"{where} contains unsupported fields")
+        for key in REQUIRED - {"timestamp", "prompt"}:
+            require(nonempty(comment[key]), f"{where}.{key} must be a nonempty string")
+        require(comment["id"] not in ids, f"{where}.id must be unique")
+        ids.add(comment["id"])
+        require(comment["severity"] in SEVERITIES, f"{where}.severity must be one of {', '.join(SEVERITIES)}")
+        require(comment["prompt"] is None or nonempty(comment["prompt"]), f"{where}.prompt must be a nonempty string or null")
+        if comment["timestamp"] is not None:
+            timestamp = comment["timestamp"]
+            require(nonempty(timestamp), f"{where}.timestamp must be an ISO 8601 string or null")
+            try:
+                parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+                require("T" in timestamp and parsed.utcoffset() is not None, "timezone required")
+            except ValueError:
+                raise ValueError(f"{where}.timestamp must be ISO 8601 with a timezone") from None
+        if "url" in comment:
+            require(nonempty(comment["url"]), f"{where}.url must be an HTTP or HTTPS URL")
+            url = urlsplit(comment["url"])
+            require(url.scheme in {"http", "https"} and bool(url.hostname)
+                    and not any(char.isspace() or ord(char) < 32 for char in comment["url"]),
+                    f"{where}.url must be an HTTP or HTTPS URL")
+        if "file" in comment:
+            require(nonempty(comment["file"]), f"{where}.file must be a nonempty relative path")
+            path = comment["file"].replace("\\", "/")
+            require(not path.startswith("/") and ".." not in path.split("/") and ":" not in path,
+                    f"{where}.file must be a repository-relative path")
+        if "line" in comment:
+            require(type(comment["line"]) is int and comment["line"] > 0 and "file" in comment,
+                    f"{where}.line must be a positive integer with a file")
+
+
+def render(report):
+    validate(report)
+    rendered = {**report, "comments": [
+        {**comment, "timestamp_ms": (
+            datetime.fromisoformat(comment["timestamp"].replace("Z", "+00:00")).timestamp() * 1000
+            if comment["timestamp"] is not None else None
+        )} for comment in report["comments"]
+    ]}
+    data = json.dumps(rendered, ensure_ascii=True, allow_nan=False)
+    # HTML parses script closing tags even inside JSON strings.
+    data = data.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+    template = (Path(__file__).resolve().parent.parent / "assets" / "report.html").read_text(encoding="utf-8")
+    return template.replace("__REPORT_DATA__", data)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path, help="Review JSON file")
+    parser.add_argument("--output", required=True, type=Path, help="Standalone HTML destination")
+    args = parser.parse_args()
+    try:
+        require(args.input.resolve() != args.output.resolve(), "input and output must be different files")
+        report = json.loads(args.input.read_text(encoding="utf-8"))
+        output = render(report)
+        args.output.write_text(output, encoding="utf-8")
+    except (OSError, ValueError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    print(args.output.resolve())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

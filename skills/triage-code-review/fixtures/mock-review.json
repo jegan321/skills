@@ -1,0 +1,84 @@
+{
+  "title": "Mock review: order export changes",
+  "comments": [
+    {
+      "id": "mock-101",
+      "author": "Morgan Chen",
+      "timestamp": "2026-12-04T09:00:00-06:00",
+      "url": "https://gitlab.example.com/demo/orders/-/merge_requests/42#note_101",
+      "file": "src/orders/export.ts",
+      "line": 38,
+      "description": "Order export exposes records belonging to other tenants",
+      "comment": "The query filters by order ID but never checks tenant ownership.\n\nA caller could supply an ID from another tenant and download its order details.",
+      "severity": "CRITICAL",
+      "analysis": "The handler takes tenantId from the authenticated session, but the export query only uses orderId. There is no ownership check before returning the record.",
+      "advice": "Include the authenticated tenant ID in the query and return the same not-found response for missing and inaccessible orders.",
+      "prompt": "Update src/orders/export.ts to scope the order lookup to the authenticated tenant. Return the existing not-found response when no matching order exists. Verify that a user cannot export another tenant's order and can still export an order they own."
+    },
+    {
+      "id": "mock-102",
+      "author": "CodeRabbit",
+      "timestamp": "2026-12-04T15:15:00Z",
+      "url": "https://gitlab.example.com/demo/orders/-/merge_requests/42#note_102",
+      "file": "src/orders/csv.ts",
+      "line": 72,
+      "description": "CSV export fails when product names contain quotes",
+      "comment": "Escape embedded quotes before wrapping fields in quotes.\n\n```ts\nconst name = 'A 12\" widget';\n```\n\nThe exported value should double the embedded quote.",
+      "severity": "MAJOR",
+      "analysis": "The current formatter wraps every field in quotes without escaping quotes in the field value. A product name containing a quote produces malformed CSV.",
+      "advice": "Double embedded quotes before wrapping the field. Check commas, quotes, and newlines with a CSV parser.",
+      "prompt": "Update the field formatter in src/orders/csv.ts to double embedded quote characters before wrapping values in quotes. Verify round trips for product names containing commas, quotes, and newlines using the project's CSV parser."
+    },
+    {
+      "id": "mock-103",
+      "author": "Sam Rivera",
+      "timestamp": "2026-12-03T18:20:00+01:00",
+      "file": "src/orders/export.ts",
+      "line": 91,
+      "description": "Empty order lists still trigger an unnecessary database query",
+      "comment": "Could we return early when orderIds is empty? The result is already known to be an empty list.",
+      "severity": "MINOR",
+      "analysis": "The query builder handles an empty list correctly, but the handler still makes a database round trip.",
+      "advice": "Return an empty export result before building the query when no order IDs are supplied.",
+      "prompt": "Add an early return for an empty orderIds list in src/orders/export.ts. Preserve the existing empty-result response format and verify that this case does not call the database."
+    },
+    {
+      "id": "mock-104",
+      "author": "User",
+      "timestamp": null,
+      "description": "Export completion message uses inconsistent button label casing",
+      "comment": "The success message says \"Download Csv\", but the rest of the screen uses \"Download CSV\". Please make the labels consistent.",
+      "severity": "NIT PICK",
+      "analysis": "Both labels trigger the same download action. The difference is cosmetic and does not affect the export.",
+      "advice": "Use the existing Download CSV label for the completion action.",
+      "prompt": "Find the export completion action labeled Download Csv and change it to Download CSV to match the export screen."
+    },
+    {
+      "id": "mock-105",
+      "author": "CodeRabbit",
+      "timestamp": "2026-12-02T12:00:00Z",
+      "url": "https://gitlab.example.com/demo/orders/-/merge_requests/42#note_105",
+      "file": "src/orders/preview.ts",
+      "line": 24,
+      "description": "Reviewer mistakes plain text preview content for executable HTML",
+      "comment": "This product name could execute HTML:\n<img src=x onerror=alert('mock')>\n\nAlso check a value containing </script><script>alert('mock')</script> and Unicode such as café & 日本語.",
+      "severity": "FALSE POSITIVE",
+      "analysis": "The preview assigns product names through textContent. The example markup is displayed as text and never parsed as HTML.",
+      "advice": "Keep the existing textContent assignment. Explain that the preview does not insert product names as HTML.",
+      "prompt": null
+    },
+    {
+      "id": "mock-106",
+      "author": "Alex Patel",
+      "timestamp": "2026-12-01T08:45:00Z",
+      "url": "https://gitlab.example.com/demo/orders/-/merge_requests/42#note_106",
+      "file": "src/orders/export.ts",
+      "description": "Export filename no longer includes the requested date range",
+      "comment": "Please retain the date range in the filename so users can distinguish downloaded reports.",
+      "severity": "ALREADY FIXED",
+      "analysis": "The current filename builder includes both startDate and endDate. The comment refers to an earlier version of the export handler.",
+      "advice": "Point the reviewer to the current filename builder and confirm the filename includes the selected date range.",
+      "prompt": null
+    }
+  ]
+}

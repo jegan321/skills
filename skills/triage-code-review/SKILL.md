@@ -19,11 +19,14 @@ Do not change any code unless the user says so. The first step is to respond to 
 
 ## Output
 
-Produce a clean, simple UI that lists the comments along with your analysis. Each comment should include:
-- Author - CodeRabbit or the peson who wrote of the comment. Say User if the comment came from the prompt.
-- Timestamp - An exact timestamp along with a description like "About 1 hour ago" or "About 2 days ago"
-- Short description - About 5-20 words, can re-use the CodeRabbit one or make a new one.
-- Comment - The verbatim comment content
-- Severity - This is your assessment of the severity, not CodeRabbit's. Options are CRITICAL, MAJOR, MINOR, NIT PICK, FALSE POSITIVE and ALREADY FIXED.
-- Advice - Your suggestion for how to handle this issue. Could be a code fix or something like "this is such an unlikely edge case that is is not worth making a code change at this time"
-- Prompt - The prompt to pass to a coding agent to fix it. Can re-use the CodeRabbit one.
+Read [references/report-format.md](references/report-format.md) and write the analysis as a JSON file following that contract. Preserve each reviewer's comment verbatim and distinguish it from your analysis, severity assessment, and advice. Use `User` as the author for feedback supplied in the prompt. Use null for unavailable timestamps and omit unavailable source links and locations instead of inventing them.
+
+Generate the UI with the bundled renderer, resolving its path relative to this skill directory:
+
+```sh
+python3 scripts/render_report.py /absolute/path/review.json --output /absolute/path/review.html
+```
+
+The renderer validates the data and produces a standalone HTML report with severity filters, expandable original comments, source links, and copyable coding prompts. Use it instead of generating a new UI for each review. Keep generated JSON and HTML outside the reviewed repository unless the user requests otherwise. Fix validation errors in the JSON and rerun the renderer.
+
+Display the generated report using the environment's supported HTML display tools when available. Otherwise provide a link to the HTML file. Include the JSON file so the analysis can be reused or updated. Generating a report does not authorize posting replies or changing reviewed code.
