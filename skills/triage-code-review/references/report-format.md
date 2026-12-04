@@ -21,7 +21,29 @@ Each comment has these required fields:
 | `advice` | Nonempty string explaining how to handle the issue, including when no change is warranted. |
 | `prompt` | A self-contained coding-agent prompt, or `null` when no fix is recommended. |
 
-Optional fields are `url`, an absolute HTTP or HTTPS source link; `file`, a nonempty repository-relative file path; and `line`, a positive integer that requires `file`. Omit unknown optional values. Additional fields are rejected to catch misspellings.
+Optional fields are `url`, an absolute HTTP or HTTPS source link; `file`, a nonempty repository-relative file path; and `line`, a positive integer that requires `file`. GitLab comments can also include `discussion_id` and `resolved`, as described below. Omit unknown optional values. Additional fields are rejected to catch misspellings.
+
+## Resolve GitLab comments
+
+For a GitLab report, add a top-level `gitlab` object with `project`, the full project path or project ID as a string, and `merge_request`, the positive integer IID shown in the MR URL. For example:
+
+```json
+"gitlab": {"project": "demo/orders", "merge_request": 42}
+```
+
+For each resolvable comment, add `discussion_id`, the string ID returned by the GitLab discussions API, and optionally `resolved`, a boolean that defaults to false. The discussion ID is distinct from a numeric note ID or the report's `id`. Omit these fields for prompt feedback and non-resolvable notes. The Resolve button resolves the whole GitLab discussion, including its replies, without changing the triage severity.
+
+Open a live report using the bundled local server:
+
+```sh
+python3 skills/triage-code-review/scripts/serve_report.py /absolute/path/review.json
+```
+
+Open the URL printed by the script and leave the process running while using Resolve. Press Ctrl+C to stop it. The server reads `GITLAB_TOKEN` from its environment and defaults to `https://gitlab.com`; set `GITLAB_URL` to an HTTPS instance root for self-managed GitLab. The token must have API access and permission to resolve discussions in the project. It stays in the Python process and is never embedded in the report.
+
+Clicking Resolve sends one authenticated [GitLab discussion update](https://docs.gitlab.com/api/discussions/#resolve-a-merge-request-thread). The button shows "Resolving…" while pending and "Resolved" only after GitLab confirms success. Errors appear beside the button and leave it available for a manual retry. All cards for the same discussion update together. Resolution state is retained in the running server without rewriting the input JSON.
+
+The server binds only to `127.0.0.1`, uses a per-session URL, and accepts resolution requests only from the report's own origin for comment IDs already present in the report. Generating or opening a report does not resolve anything. Exported HTML shows a disabled Resolve button with instructions to use the server.
 
 ## Test with mock data
 
@@ -36,13 +58,15 @@ open /tmp/triage-mock-review.html
 
 Check the severity filters, expand the original comments and coding prompts, and try copying a prompt. Timestamps are fixed fixture values, so their relative descriptions change over time.
 
+Both mock fixtures contain synthetic GitLab discussion IDs to exercise the Resolve UI. Their discussions do not exist in GitLab. Automated tests simulate GitLab responses; no real discussion is changed.
+
 Comments with a coding prompt include a "Fix in current thread" link using [T3 Code prompt links](https://t3.codes/docs/prompt-links). It prefills the thread specified by `thread_url` with the exact prompt for you to review and send. T3 asks before overwriting an existing draft. Prompts exceeding the 8,000-character limit have a disabled button and can still be copied in full. Comments with a null prompt have no fix button. The fixture uses a mock thread URL; replace it with your real thread URL to test opening the composer.
 
 ## Regression tests
 
 The [second mock review fixture](../fixtures/mock-review-2.json) contains synthetic CodeRabbit-style comments with nested HTML disclosures, Markdown, and hidden metadata markers. Render it with the same command as the first fixture, substituting `mock-review-2.json` for the input filename. Regression tests use it to check both individual comments and the complete report DOM.
 
-The tests use Node.js and jsdom to run the embedded Markdown parser and HTML sanitizer in a DOM environment. Install the test dependencies and run from the repository root:
+The tests use Node.js and jsdom to run the report UI in a DOM environment, including Resolve's pending, success, error, and disabled states. Python tests exercise the local server and authenticated GitLab request with a mocked client. Install the test dependencies and run from the repository root:
 
 ```sh
 npm ci --ignore-scripts --prefix skills/triage-code-review/scripts

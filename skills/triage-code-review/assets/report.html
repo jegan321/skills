@@ -19,7 +19,8 @@
     a { color: var(--accent); }
     .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 12px; }
     button, .action { border: 1px solid var(--border); border-radius: 7px; padding: 8px 12px; background: var(--panel); color: var(--text); cursor: pointer; font: inherit; font-size: 13px; }
-    .actions { margin-top: 18px; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+    .actions .action-note { flex-basis: 100%; order: 1; margin: 0; }
     .action { display: inline-block; text-decoration: none; }
     button:disabled { cursor: not-allowed; opacity: .6; }
     button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -120,6 +121,7 @@
       }
       original.append(element('summary', 'Original comment'), originalContent);
       card.append(original);
+      const actions = element('div', undefined, 'actions');
       if (comment.prompt !== null) {
         const prompt = element('details');
         const copy = element('button', 'Copy prompt');
@@ -142,7 +144,6 @@
         const promptText = element('pre', comment.prompt);
         prompt.append(element('summary', 'Coding prompt'), promptText, copy, status);
         card.append(prompt);
-        const actions = element('div', undefined, 'actions');
         if (comment.fix_url) {
           const fix = element('a', 'Fix in current thread', 'action');
           fix.href = comment.fix_url;
@@ -157,12 +158,52 @@
           const explanation = !report.thread_url
             ? 'The current thread URL is missing. Copy the prompt into your T3 Code thread.'
             : 'This prompt exceeds the 8,000-character link limit. Copy the prompt into your T3 Code thread.';
-          actions.append(fix, element('p', explanation, 'muted'));
+          actions.append(fix, element('p', explanation, 'muted action-note'));
         }
-        card.append(actions);
       } else {
         card.append(element('p', 'No coding change recommended.', 'muted'));
       }
+      if (comment.discussion_id) {
+        const resolve = element('button', comment.resolved ? 'Resolved' : 'Resolve');
+        resolve.type = 'button';
+        resolve.dataset.discussionId = comment.discussion_id;
+        resolve.title = 'Resolve this discussion in GitLab.';
+        resolve.disabled = Boolean(comment.resolved) || !report.resolve_endpoint;
+        const status = element('span', '', 'copy-status action-note');
+        status.setAttribute('role', 'status');
+        if (!comment.resolved && !report.resolve_endpoint) {
+          status.textContent = 'Open this report with serve_report.py to enable Resolve.';
+        }
+        resolve.addEventListener('click', async () => {
+          resolve.disabled = true;
+          resolve.textContent = 'Resolving…';
+          status.textContent = '';
+          try {
+            const response = await fetch(report.resolve_endpoint, {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({comment_id: comment.id})
+            });
+            const result = await response.json();
+            if (!response.ok || result.resolved !== true) {
+              throw new Error(result.error || 'GitLab did not confirm resolution.');
+            }
+            for (const button of document.querySelectorAll('button[data-discussion-id]')) {
+              if (button.dataset.discussionId === comment.discussion_id) {
+                button.textContent = 'Resolved';
+                button.disabled = true;
+              }
+            }
+            status.textContent = 'Resolved in GitLab.';
+          } catch (error) {
+            resolve.textContent = 'Resolve';
+            resolve.disabled = false;
+            status.textContent = error.message || 'Could not reach the report server. Try again.';
+          }
+        });
+        actions.append(resolve, status);
+      }
+      if (actions.children.length) card.append(actions);
       document.getElementById('comments').append(card);
       cards.push({node: card, severity: comment.severity});
     }

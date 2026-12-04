@@ -14,7 +14,9 @@
       "severity": "CRITICAL",
       "analysis": "The handler takes tenantId from the authenticated session, but the export query only uses orderId. There is no ownership check before returning the record.",
       "advice": "Include the authenticated tenant ID in the query and return the same not-found response for missing and inaccessible orders.",
-      "prompt": "Update src/orders/export.ts to scope the order lookup to the authenticated tenant. Return the existing not-found response when no matching order exists. Verify that a user cannot export another tenant's order and can still export an order they own."
+      "prompt": "Update src/orders/export.ts to scope the order lookup to the authenticated tenant. Return the existing not-found response when no matching order exists. Verify that a user cannot export another tenant's order and can still export an order they own.",
+      "discussion_id": "mock-discussion-mock-101",
+      "resolved": false
     },
     {
       "id": "mock-102",
@@ -28,7 +30,9 @@
       "severity": "MAJOR",
       "analysis": "The current formatter wraps every field in quotes without escaping quotes in the field value. A product name containing a quote produces malformed CSV.",
       "advice": "Double embedded quotes before wrapping the field. Check commas, quotes, and newlines with a CSV parser.",
-      "prompt": "Update the field formatter in src/orders/csv.ts to double embedded quote characters before wrapping values in quotes. Verify round trips for product names containing commas, quotes, and newlines using the project's CSV parser."
+      "prompt": "Update the field formatter in src/orders/csv.ts to double embedded quote characters before wrapping values in quotes. Verify round trips for product names containing commas, quotes, and newlines using the project's CSV parser.",
+      "discussion_id": "mock-discussion-mock-102",
+      "resolved": false
     },
     {
       "id": "mock-103",
@@ -41,7 +45,9 @@
       "severity": "MINOR",
       "analysis": "The query builder handles an empty list correctly, but the handler still makes a database round trip.",
       "advice": "Return an empty export result before building the query when no order IDs are supplied.",
-      "prompt": "Add an early return for an empty orderIds list in src/orders/export.ts. Preserve the existing empty-result response format and verify that this case does not call the database."
+      "prompt": "Add an early return for an empty orderIds list in src/orders/export.ts. Preserve the existing empty-result response format and verify that this case does not call the database.",
+      "discussion_id": "mock-discussion-mock-103",
+      "resolved": false
     },
     {
       "id": "mock-104",
@@ -66,7 +72,9 @@
       "severity": "FALSE POSITIVE",
       "analysis": "The preview assigns product names through textContent. The example markup is displayed as text and never parsed as HTML.",
       "advice": "Keep the existing textContent assignment. Explain that the preview does not insert product names as HTML.",
-      "prompt": null
+      "prompt": null,
+      "discussion_id": "mock-discussion-mock-105",
+      "resolved": false
     },
     {
       "id": "mock-106",
@@ -79,7 +87,13 @@
       "severity": "ALREADY FIXED",
       "analysis": "The current filename builder includes both startDate and endDate. The comment refers to an earlier version of the export handler.",
       "advice": "Point the reviewer to the current filename builder and confirm the filename includes the selected date range.",
-      "prompt": null
+      "prompt": null,
+      "discussion_id": "mock-discussion-mock-106",
+      "resolved": true
     }
-  ]
+  ],
+  "gitlab": {
+    "project": "demo/orders",
+    "merge_request": 42
+  }
 }

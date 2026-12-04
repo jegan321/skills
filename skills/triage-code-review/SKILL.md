@@ -23,6 +23,8 @@ Read [references/report-format.md](references/report-format.md) and write the an
 
 Set the report's `thread_url` to the current T3 Code thread URL using available session context or thread metadata. Accept the copied thread share URL too. Do not use the merge request URL or invent thread IDs. If the current thread URL is unavailable, omit it; the UI disables the fix button and keeps the copy action available.
 
+For GitLab reports, include the project's full path and MR IID in `gitlab`, and the GitLab discussion ID and resolution state on each resolvable comment, as specified in the report format. Use the IDs from the discussions API, not numeric note IDs or inferred values.
+
 Generate the UI with the bundled renderer, resolving its path relative to this skill directory:
 
 ```sh
@@ -32,3 +34,5 @@ python3 scripts/render_report.py /absolute/path/review.json --output /absolute/p
 The renderer validates the data and produces a standalone HTML report with severity filters, expandable Markdown comments, source links, copyable coding prompts, and "Fix in current thread" links that prefill the originating T3 Code thread's composer. The user reviews and sends the prompt. Use it instead of generating a new UI for each review. Keep generated JSON and HTML outside the reviewed repository unless the user requests otherwise. Fix validation errors in the JSON and rerun the renderer.
 
 Display the generated report using the environment's supported HTML display tools when available. Otherwise provide a link to the HTML file. Include the JSON file so the analysis can be reused or updated. Generating a report does not authorize posting replies or changing reviewed code.
+
+To enable Resolve for GitLab reports, run `python3 scripts/serve_report.py /absolute/path/review.json` with `GITLAB_TOKEN` available in the environment, and provide the printed local URL. Keep the process running while the user uses the report. The browser must open that URL to use Resolve; exported or inline HTML has the button disabled. See the report format for `GITLAB_URL` configuration and server behavior. Never put GitLab credentials in JSON or HTML. Resolve only in response to the user's button click or an explicit resolution request, not while preparing the report.

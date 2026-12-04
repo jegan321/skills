@@ -12,7 +12,7 @@ from urllib.parse import quote, urlsplit
 
 SEVERITIES = ("CRITICAL", "MAJOR", "MINOR", "NIT PICK", "FALSE POSITIVE", "ALREADY FIXED")
 REQUIRED = {"id", "author", "timestamp", "description", "comment", "severity", "analysis", "advice", "prompt"}
-OPTIONAL = {"url", "file", "line"}
+OPTIONAL = {"url", "file", "line", "discussion_id", "resolved"}
 
 
 def require(condition, message):
@@ -35,12 +35,22 @@ def thread_prompt_base(value):
 
 def validate(report):
     require(isinstance(report, dict), "report must be an object")
-    require({"title", "comments"} <= set(report) <= {"title", "comments", "thread_url"},
-            "report must contain title and comments, with optional thread_url")
+    require({"title", "comments"} <= set(report) <= {"title", "comments", "thread_url", "gitlab"},
+            "report must contain title and comments, with optional thread_url and gitlab")
     require(nonempty(report["title"]), "title must be a nonempty string")
     require(isinstance(report["comments"], list), "comments must be an array")
     if "thread_url" in report:
         thread_prompt_base(report["thread_url"])
+    if "gitlab" in report:
+        gitlab = report["gitlab"]
+        require(isinstance(gitlab, dict) and set(gitlab) == {"project", "merge_request"},
+                "gitlab must contain project and merge_request")
+        require(nonempty(gitlab["project"]) and all(
+            part not in {"", ".", ".."} for part in gitlab["project"].split("/"))
+            and not any(char.isspace() or char in "?#\\" for char in gitlab["project"]),
+            "gitlab.project must be a project ID or full project path")
+        require(type(gitlab["merge_request"]) is int and gitlab["merge_request"] > 0,
+                "gitlab.merge_request must be a positive integer")
     ids = set()
     for index, comment in enumerate(report["comments"]):
         where = f"comments[{index}]"
@@ -75,12 +85,19 @@ def validate(report):
         if "line" in comment:
             require(type(comment["line"]) is int and comment["line"] > 0 and "file" in comment,
                     f"{where}.line must be a positive integer with a file")
+        if "discussion_id" in comment:
+            require("gitlab" in report and nonempty(comment["discussion_id"])
+                    and re.fullmatch(r"[A-Za-z0-9_-]+", comment["discussion_id"]) is not None,
+                    f"{where}.discussion_id requires gitlab metadata and a valid discussion ID")
+        if "resolved" in comment:
+            require(type(comment["resolved"]) is bool and "discussion_id" in comment,
+                    f"{where}.resolved must be a boolean with a discussion_id")
 
 
-def render(report):
+def render(report, resolve_endpoint=None):
     validate(report)
     thread_url = thread_prompt_base(report["thread_url"]) if "thread_url" in report else None
-    rendered = {**report, "comments": [
+    rendered = {**report, "resolve_endpoint": resolve_endpoint, "comments": [
         {**comment, "fix_url": (
             thread_url + "?prompt=" + quote(comment["prompt"], safe="")
             if thread_url is not None and comment["prompt"] is not None

@@ -210,6 +210,89 @@ class ReportTests(unittest.TestCase):
                     self.assertEqual(parse_qs(url.query), {"prompt": [prompt]})
                 self.assertNotIn("fix_url", self.report["comments"][0])
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required to exercise Resolve in the report DOM")
+    def test_resolve_button_pending_success_failure_and_export_states(self):
+        code = """
+          const {JSDOM} = require('jsdom');
+          const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+          const requests = [];
+          const dom = new JSDOM(input.html, {
+            runScripts: 'dangerously',
+            beforeParse(window) {
+              window.fetch = async (url, options) => {
+                requests.push({url, ...options});
+                if (input.mode === 'network') throw new Error('Network unavailable');
+                return {
+                  ok: input.mode !== 'error',
+                  json: async () => input.mode === 'error'
+                    ? {error: 'GitLab denied permission.'} : {resolved: true}
+                };
+              };
+            }
+          });
+          (async () => {
+            const buttons = [...dom.window.document.querySelectorAll('button[data-discussion-id]')];
+            const initial = {disabled: buttons[0].disabled, requests: requests.length};
+            buttons[0].click();
+            const pending = {disabled: buttons[0].disabled, label: buttons[0].textContent};
+            await new Promise(setImmediate);
+            process.stdout.write(JSON.stringify({
+              initial, pending, requests,
+              buttons: buttons.map(button => ({label: button.textContent, disabled: button.disabled})),
+              text: dom.window.document.body.textContent
+            }));
+            dom.window.close();
+          })().catch(error => { dom.window.close(); throw error; });
+        """
+        for mode in ("success", "error", "network", "static", "already-resolved"):
+            with self.subTest(mode=mode):
+                report = deepcopy(self.report)
+                report["gitlab"] = {"project": "demo/orders", "merge_request": 42}
+                report["comments"][0].update(discussion_id="mock-discussion", resolved=mode == "already-resolved")
+                sibling = deepcopy(report["comments"][0])
+                sibling["id"] = "sibling"
+                report["comments"].append(sibling)
+                endpoint = None if mode == "static" else "/session/resolve"
+                result = subprocess.run(["node", "-e", code], text=True, capture_output=True,
+                                        input=json.dumps({"html": render(report, endpoint), "mode": mode}),
+                                        cwd=Path(__file__).resolve().parent)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                data = json.loads(result.stdout)
+                self.assertEqual(data["initial"]["requests"], 0)
+                if mode in {"static", "already-resolved"}:
+                    self.assertTrue(data["initial"]["disabled"])
+                    self.assertEqual(data["requests"], [])
+                    continue
+                self.assertEqual(data["pending"], {"disabled": True, "label": "Resolving…"})
+                self.assertEqual(len(data["requests"]), 1)
+                self.assertEqual(data["requests"][0]["url"], endpoint)
+                self.assertEqual(data["requests"][0]["method"], "POST")
+                self.assertEqual(json.loads(data["requests"][0]["body"]), {"comment_id": "1"})
+                if mode == "success":
+                    self.assertTrue(all(button == {"label": "Resolved", "disabled": True}
+                                        for button in data["buttons"]))
+                    self.assertIn("Resolved in GitLab.", data["text"])
+                else:
+                    self.assertEqual(data["buttons"][0], {"label": "Resolve", "disabled": False})
+                    self.assertIn("denied permission" if mode == "error" else "Network unavailable", data["text"])
+
+    def test_gitlab_metadata_validation(self):
+        for gitlab in ({}, {"project": "demo/orders", "merge_request": True},
+                       {"project": "demo/../orders", "merge_request": 42},
+                       {"project": "demo/orders?other", "merge_request": 42}):
+            with self.subTest(gitlab=gitlab):
+                report = deepcopy(self.report)
+                report["gitlab"] = gitlab
+                with self.assertRaises(ValueError):
+                    validate(report)
+        self.report["comments"][0]["discussion_id"] = "mock-discussion"
+        with self.assertRaises(ValueError):
+            validate(self.report)
+        self.report["gitlab"] = {"project": "demo/orders", "merge_request": 42}
+        self.report["comments"][0]["resolved"] = "false"
+        with self.assertRaises(ValueError):
+            validate(self.report)
+
     def test_thread_share_url_targets_composer(self):
         self.report["thread_url"] = "https://app.t3.codes/threads/test-environment/test-thread/"
         parser = ScriptParser()

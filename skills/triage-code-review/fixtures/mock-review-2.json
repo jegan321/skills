@@ -13,7 +13,9 @@
       "advice": "Retry temporary failures at most twice and respect cancellation.",
       "prompt": "Update src/exports/client.ts to retry a failed export request at most twice. Preserve the original request parameters and stop retrying after cancellation.",
       "file": "src/exports/client.ts",
-      "line": 24
+      "line": 24,
+      "discussion_id": "mock-discussion-mock-201",
+      "resolved": false
     },
     {
       "id": "mock-202",
@@ -26,7 +28,9 @@
       "advice": "Reject an empty list before constructing the export request.",
       "prompt": "Update src/exports/options.ts to reject an empty column list before requesting an export. Preserve the existing validation error format.",
       "file": "src/exports/options.ts",
-      "line": 18
+      "line": 18,
+      "discussion_id": "mock-discussion-mock-202",
+      "resolved": false
     },
     {
       "id": "mock-203",
@@ -39,5 +43,9 @@
       "advice": "Expand the review info and run configuration sections to inspect nested formatting.",
       "prompt": null
     }
-  ]
+  ],
+  "gitlab": {
+    "project": "demo/exports",
+    "merge_request": 42
+  }
 }
