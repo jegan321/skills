@@ -1,0 +1,8 @@
+{
+  "name": "triage-code-review-tests",
+  "private": true,
+  "description": "DOM environment for testing the standalone review report",
+  "devDependencies": {
+    "jsdom": "31.0.1"
+  }
+}

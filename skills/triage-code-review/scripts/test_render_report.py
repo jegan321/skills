@@ -4,6 +4,7 @@ from copy import deepcopy
 from html.parser import HTMLParser
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,24 @@ class ScriptParser(HTMLParser):
 
 
 class ReportTests(unittest.TestCase):
+    def render_comment(self, source):
+        self.report["comments"][0]["comment"] = source
+        parser = ScriptParser()
+        parser.feed(render(self.report))
+        code = (
+            "const {JSDOM} = require('jsdom');"
+            "const dom = new JSDOM('', {runScripts: 'outside-only'});"
+            "const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));"
+            "dom.window.eval(input.script);"
+            "process.stdout.write(dom.window.renderCommentMarkdown(input.source));"
+            "dom.window.close();"
+        )
+        result = subprocess.run(["node", "-e", code], capture_output=True, text=True,
+                                input=json.dumps({"script": parser.scripts[1], "source": source}),
+                                cwd=Path(__file__).resolve().parent)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
     def setUp(self):
         self.report = {"title": "Review", "comments": [{
             "id": "1", "author": "User", "timestamp": "2026-12-04T15:30:00Z",
@@ -49,12 +68,65 @@ class ReportTests(unittest.TestCase):
         self.report["comments"][0]["comment"] = hostile
         parser = ScriptParser()
         parser.feed(render(self.report))
-        self.assertEqual(len(parser.scripts), 2)
+        self.assertEqual(len(parser.scripts), 3)
         embedded = json.loads(parser.scripts[0])
         self.assertEqual(embedded["title"], hostile)
         self.assertEqual(embedded["comments"][0]["comment"], hostile)
         self.assertEqual(embedded["comments"][0]["timestamp_ms"], 1796398200000)
         self.assertNotIn("timestamp_ms", self.report["comments"][0])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required to exercise the browser Markdown parser")
+    def test_embedded_markdown_renderer_formats_comments_and_sanitizes_html(self):
+        source = (
+            '## Review details\n\n**Bold** and *italic* with `inline()` and ~~removed~~.\n\n'
+            '- First item\n- Second item\n\n> Quoted advice\n\n'
+            '```ts\nconst label = "<widget>";\n```\n\n'
+            '| Name | Value |\n| --- | --- |\n| Example | 42 |\n\n'
+            '[Source](https://example.com/review)\n\n'
+            '<img src=x onerror=alert(1)>\n\n<script>alert(1)</script>\n\n'
+            '[Unsafe](javascript:alert%281%29)\n\n'
+            '[Encoded](&#106;avascript:alert%281%29)\n\n'
+            '![Unsafe image](data:text/html;base64,PHNjcmlwdD4=)'
+        )
+        self.report["comments"][0]["comment"] = source
+        parser = ScriptParser()
+        parser.feed(render(self.report))
+        html = self.render_comment(source)
+        for expected in ('<h2>Review details</h2>', '<strong>Bold</strong>', '<em>italic</em>',
+                         '<code>inline()</code>', '<s>removed</s>', '<li>First item</li>',
+                         '<blockquote>', '<pre><code class="language-ts">', '&lt;widget&gt;',
+                         '<table>', '<td>42</td>', '<a href="https://example.com/review">Source</a>'):
+            self.assertIn(expected, html)
+        for forbidden in ('<script', 'onerror=', 'href="javascript:', 'src="data:'):
+            self.assertNotIn(forbidden, html)
+        self.assertEqual(json.loads(parser.scripts[0])["comments"][0]["comment"], source)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required to exercise the browser Markdown parser")
+    def test_mixed_html_keeps_disclosures_but_removes_executable_content(self):
+        source = (
+            '<!-- hidden metadata -->\n\n<details open onclick="alert(1)">\n'
+            '<summary><strong>Suggested fix</strong></summary>\n\n'
+            '**Keep this Markdown**\n\n```html\n<script>code example</script>\n```\n\n'
+            '<details>\n<summary>Nested details</summary>\n\n- Nested item\n\n</details>\n\n'
+            '<a href="javascript:alert(1)">Unsafe link</a>\n'
+            '<a href="&#106;avascript:alert(1)">Encoded link</a>\n'
+            '<img src="x" onerror="alert(1)">\n'
+            '<svg onload="alert(1)"><script>alert(1)</script></svg>\n'
+            '<iframe srcdoc="<script>alert(1)</script>"></iframe>\n'
+            '<style>body {display:none}</style>\n'
+            '<script>alert(1)</script>\n\n</details>'
+        )
+        html = self.render_comment(source)
+        self.assertIn('<details open="">', html)
+        self.assertIn('<summary><strong>Suggested fix</strong></summary>', html)
+        self.assertIn('<strong>Keep this Markdown</strong>', html)
+        self.assertIn('<li>Nested item</li>', html)
+        self.assertIn('&lt;script&gt;code example&lt;/script&gt;', html)
+        self.assertEqual(html.count('<details'), 2)
+        self.assertIn('Unsafe link', html)
+        for forbidden in ('hidden metadata', 'onclick', 'onerror', '<svg', '<iframe',
+                          '<script', '<style', 'href="javascript:', 'srcdoc'):
+            self.assertNotIn(forbidden, html)
 
     def test_missing_metadata_and_empty_report(self):
         comment = self.report["comments"][0]
@@ -65,7 +137,62 @@ class ReportTests(unittest.TestCase):
         render(self.report)
         render({"title": "No unresolved comments", "comments": []})
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required to exercise the browser Markdown parser")
+    def test_mock_comments_render_disclosures_without_metadata(self):
+        fixture = Path(__file__).resolve().parent.parent / "fixtures/mock-review-2.json"
+        for comment in json.loads(fixture.read_text())["comments"]:
+            with self.subTest(comment=comment["id"]):
+                html = self.render_comment(comment["comment"])
+                self.assertIn('<details>', html)
+                self.assertIn('<summary>', html)
+                self.assertNotIn('&lt;details&gt;', html)
+                self.assertNotIn('coderabbit-ai-generated:v1', html)
+                self.assertNotIn('ai-agent-prompt:start', html)
+                self.assertNotIn('fingerprinting:', html)
+                self.assertIn('<pre><code>', html)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required to exercise the report DOM")
+    def test_complete_report_renders_second_mock_fixture(self):
+        fixture = Path(__file__).resolve().parent.parent / "fixtures/mock-review-2.json"
+        report = json.loads(fixture.read_text())
+        code = """
+          const {JSDOM, VirtualConsole} = require('jsdom');
+          const errors = [];
+          const console = new VirtualConsole();
+          console.on('jsdomError', error => errors.push(error.message));
+          const html = require('node:fs').readFileSync(0, 'utf8');
+          const dom = new JSDOM(html, {runScripts: 'dangerously', virtualConsole: console});
+          const document = dom.window.document;
+          const comments = [...document.querySelectorAll('article > details > .markdown')];
+          process.stdout.write(JSON.stringify({
+            errors,
+            comments: comments.map(comment => ({
+              summaries: [...comment.querySelectorAll('summary')].map(node => node.textContent),
+              text: comment.textContent,
+              codeBlocks: comment.querySelectorAll('pre > code').length,
+              nestedDetails: comment.querySelectorAll('details details').length,
+              unsafe: comment.querySelectorAll('script, iframe, [onclick], [onerror]').length
+            }))
+          }));
+          dom.window.close();
+        """
+        result = subprocess.run(["node", "-e", code], input=render(report),
+                                capture_output=True, text=True, cwd=Path(__file__).resolve().parent)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["errors"], [])
+        self.assertEqual(len(data["comments"]), 3)
+        for comment in data["comments"]:
+            self.assertGreater(comment["codeBlocks"], 0)
+            self.assertEqual(comment["unsafe"], 0)
+            self.assertNotIn('coderabbit-ai-generated:v1', comment["text"])
+            self.assertNotIn('<details>', comment["text"])
+        self.assertIn('Prompt to fix issue', data["comments"][1]["summaries"])
+        self.assertIn('⚙️ Run configuration', data["comments"][2]["summaries"])
+        self.assertGreater(data["comments"][2]["nestedDetails"], 0)
+
     def test_prompt_links_preserve_text_and_respect_length_limit(self):
+        self.report["thread_url"] = "https://app.t3.codes/test-environment/test-thread"
         for prompt in ['Fix café & 日本語\nKeep + # ? % / and "quotes".', 'x' * 8000,
                        'x' * 8001, '\U0001f600' * 4001, None]:
             with self.subTest(prompt_length=len(prompt) if prompt else None):
@@ -79,9 +206,34 @@ class ReportTests(unittest.TestCase):
                 else:
                     url = urlsplit(comment["fix_url"])
                     self.assertEqual((url.scheme, url.netloc, url.path),
-                                     ("https", "app.t3.codes", "/new"))
+                                     ("https", "app.t3.codes", "/test-environment/test-thread"))
                     self.assertEqual(parse_qs(url.query), {"prompt": [prompt]})
                 self.assertNotIn("fix_url", self.report["comments"][0])
+
+    def test_thread_share_url_targets_composer(self):
+        self.report["thread_url"] = "https://app.t3.codes/threads/test-environment/test-thread/"
+        parser = ScriptParser()
+        parser.feed(render(self.report))
+        url = json.loads(parser.scripts[0])["comments"][0]["fix_url"]
+        self.assertEqual(urlsplit(url).path, "/test-environment/test-thread")
+        self.assertEqual(parse_qs(urlsplit(url).query),
+                         {"prompt": [self.report["comments"][0]["prompt"]]})
+
+    def test_missing_thread_url_has_no_fix_link(self):
+        parser = ScriptParser()
+        parser.feed(render(self.report))
+        self.assertIsNone(json.loads(parser.scripts[0])["comments"][0]["fix_url"])
+
+    def test_invalid_thread_urls(self):
+        for url in [None, "", "https://evil.example/env/thread",
+                    "https://app.t3.codes/new", "https://app.t3.codes/threads/env",
+                    "https://app.t3.codes/env/thread?prompt=old",
+                    "https://app.t3.codes/env/thread#fragment",
+                    "https://app.t3.codes/env/../thread"]:
+            with self.subTest(url=url):
+                self.report["thread_url"] = url
+                with self.assertRaises(ValueError):
+                    validate(self.report)
 
     def test_invalid_comments(self):
         cases = [

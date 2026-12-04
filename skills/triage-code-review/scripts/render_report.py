@@ -5,6 +5,7 @@ import argparse
 from datetime import datetime
 import json
 from pathlib import Path
+import re
 import sys
 from urllib.parse import quote, urlsplit
 
@@ -23,11 +24,23 @@ def nonempty(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def thread_prompt_base(value):
+    require(isinstance(value, str), "thread_url must be a T3 Code thread URL")
+    match = re.fullmatch(
+        r"https://app\.t3\.codes/(?:threads/)?(?!threads/)([A-Za-z0-9_-]+)/([A-Za-z0-9_-]+)/?", value
+    )
+    require(match is not None, "thread_url must be https://app.t3.codes/<environment>/<thread> or its /threads/ share URL")
+    return f"https://app.t3.codes/{match[1]}/{match[2]}"
+
+
 def validate(report):
     require(isinstance(report, dict), "report must be an object")
-    require(set(report) == {"title", "comments"}, "report must contain only title and comments")
+    require({"title", "comments"} <= set(report) <= {"title", "comments", "thread_url"},
+            "report must contain title and comments, with optional thread_url")
     require(nonempty(report["title"]), "title must be a nonempty string")
     require(isinstance(report["comments"], list), "comments must be an array")
+    if "thread_url" in report:
+        thread_prompt_base(report["thread_url"])
     ids = set()
     for index, comment in enumerate(report["comments"]):
         where = f"comments[{index}]"
@@ -66,10 +79,11 @@ def validate(report):
 
 def render(report):
     validate(report)
+    thread_url = thread_prompt_base(report["thread_url"]) if "thread_url" in report else None
     rendered = {**report, "comments": [
         {**comment, "fix_url": (
-            "https://app.t3.codes/new?prompt=" + quote(comment["prompt"], safe="")
-            if comment["prompt"] is not None
+            thread_url + "?prompt=" + quote(comment["prompt"], safe="")
+            if thread_url is not None and comment["prompt"] is not None
             and len(comment["prompt"].encode("utf-16-le")) // 2 <= 8000 else None
         ), "timestamp_ms": (
             datetime.fromisoformat(comment["timestamp"].replace("Z", "+00:00")).timestamp() * 1000
@@ -79,7 +93,14 @@ def render(report):
     data = json.dumps(rendered, ensure_ascii=True, allow_nan=False)
     # HTML parses script closing tags even inside JSON strings.
     data = data.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
-    template = (Path(__file__).resolve().parent.parent / "assets" / "report.html").read_text(encoding="utf-8")
+    assets = Path(__file__).resolve().parent.parent / "assets"
+    template = (assets / "report.html").read_text(encoding="utf-8")
+    markdown_script = "\n".join((assets / name).read_text(encoding="utf-8") for name in (
+        "vendor/markdown-it.min.js", "vendor/purify.min.js", "comment-markdown.js"
+    ))
+    # Inline the bundled parser so the report needs no CDN or companion files.
+    markdown_script = re.sub(r"</script", r"<\\/script", markdown_script, flags=re.IGNORECASE)
+    template = template.replace("__MARKDOWN_SCRIPT__", markdown_script)
     return template.replace("__REPORT_DATA__", data)
 
 

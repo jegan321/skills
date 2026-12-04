@@ -33,6 +33,18 @@
     details { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 14px; }
     summary { cursor: pointer; font-weight: 600; }
     pre { margin: 12px 0; padding: 16px; border-radius: 6px; background: var(--bg); font: 13px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .markdown { margin-top: 12px; }
+    .markdown :is(h1, h2, h3, h4, h5, h6) { margin: 18px 0 8px; color: var(--text); font-size: 18px; line-height: 1.4; text-transform: none; letter-spacing: normal; }
+    .markdown h1 { font-size: 23px; }
+    .markdown h2 { font-size: 21px; }
+    .markdown :is(ul, ol) { padding-left: 26px; }
+    .markdown blockquote { margin: 12px 0; padding-left: 16px; border-left: 3px solid var(--border); color: var(--muted); }
+    .markdown code { padding: 2px 4px; border-radius: 4px; background: var(--bg); font: .9em ui-monospace, monospace; }
+    .markdown pre code { padding: 0; background: transparent; font: inherit; }
+    .markdown table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 12px 0; }
+    .markdown :is(th, td) { padding: 7px 12px; border: 1px solid var(--border); text-align: left; }
+    .markdown img { max-width: 100%; height: auto; }
+    .markdown hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
     .copy-status { font-size: 13px; color: var(--muted); margin-left: 10px; }
     [hidden] { display: none !important; }
     @media (prefers-color-scheme: dark) {
@@ -56,6 +68,7 @@
     <noscript>Enable JavaScript to view this report.</noscript>
   </main>
   <script id="report-data" type="application/json">__REPORT_DATA__</script>
+  <script>__MARKDOWN_SCRIPT__</script>
   <script>
     'use strict';
     const report = JSON.parse(document.getElementById('report-data').textContent);
@@ -99,7 +112,13 @@
       section(card, 'Analysis', comment.analysis);
       section(card, 'Advice', comment.advice);
       const original = element('details');
-      original.append(element('summary', 'Original comment'), element('pre', comment.comment));
+      const originalContent = element('div', undefined, 'markdown');
+      originalContent.innerHTML = window.renderCommentMarkdown(comment.comment);
+      for (const link of originalContent.querySelectorAll('a')) {
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      }
+      original.append(element('summary', 'Original comment'), originalContent);
       card.append(original);
       if (comment.prompt !== null) {
         const prompt = element('details');
@@ -125,17 +144,20 @@
         card.append(prompt);
         const actions = element('div', undefined, 'actions');
         if (comment.fix_url) {
-          const fix = element('a', 'Fix in new thread', 'action');
+          const fix = element('a', 'Fix in current thread', 'action');
           fix.href = comment.fix_url;
           fix.target = '_blank';
           fix.rel = 'noopener noreferrer';
-          fix.title = 'Open a draft in T3 Code to review and send. Select the project there.';
+          fix.title = 'Prefill this report’s T3 Code thread with the prompt for you to review and send.';
           actions.append(fix);
         } else {
-          const fix = element('button', 'Fix in new thread');
+          const fix = element('button', 'Fix in current thread');
           fix.type = 'button';
           fix.disabled = true;
-          actions.append(fix, element('p', 'This prompt exceeds the 8,000-character link limit. Copy the prompt into a new T3 Code thread.', 'muted'));
+          const explanation = !report.thread_url
+            ? 'The current thread URL is missing. Copy the prompt into your T3 Code thread.'
+            : 'This prompt exceeds the 8,000-character link limit. Copy the prompt into your T3 Code thread.';
+          actions.append(fix, element('p', explanation, 'muted'));
         }
         card.append(actions);
       } else {

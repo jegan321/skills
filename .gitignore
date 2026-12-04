@@ -1,5 +1,6 @@
 /tmp/
 /data/
+skills/triage-code-review/scripts/node_modules/
 
 # Python bytecode and caches
 __pycache__/

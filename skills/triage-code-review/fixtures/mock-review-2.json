@@ -1,0 +1,43 @@
+{
+  "title": "Second mock review: mixed Markdown and HTML",
+  "thread_url": "https://app.t3.codes/mock-environment/mock-thread",
+  "comments": [
+    {
+      "id": "mock-201",
+      "author": "CodeRabbit",
+      "timestamp": "2026-12-04T15:00:00Z",
+      "description": "A temporary export failure has no bounded retry",
+      "comment": "<!-- coderabbit-ai-generated:v1 -->\n\n**Stability & Availability** | **Minor** | **Quick win**\n\n**Retry temporary export failures within a fixed limit.**\n\nA temporary gateway failure ends the export immediately. A bounded retry in `requestExport()` would let the request recover without an unbounded retry loop.\n\n<!-- ai-agent-prompt:start -->\n\n<details>\n<summary>Prompt to fix issue</summary>\n\n```\nUpdate src/exports/client.ts to retry a failed export request at most twice. Preserve the original request parameters and stop retrying after cancellation.\n```\n\n</details>\n\n<!-- ai-agent-prompt:end -->\n<!-- fingerprinting:mock:retry -->\n<!-- This is an auto-generated comment by CodeRabbit -->",
+      "severity": "MINOR",
+      "analysis": "Mock finding: the export client returns the first gateway error without retrying.",
+      "advice": "Retry temporary failures at most twice and respect cancellation.",
+      "prompt": "Update src/exports/client.ts to retry a failed export request at most twice. Preserve the original request parameters and stop retrying after cancellation.",
+      "file": "src/exports/client.ts",
+      "line": 24
+    },
+    {
+      "id": "mock-202",
+      "author": "CodeRabbit",
+      "timestamp": "2026-12-04T15:01:00Z",
+      "description": "An empty column list reaches the export request handler",
+      "comment": "<!-- coderabbit-ai-generated:v1 -->\n\n**Stability & Availability** | **Minor** | **Quick win**\n\n**Validate selected columns before requesting an export.**\n\nAn empty `columns` list produces a blank export. Validate it before calling the API and show the existing validation message.\n\n<!-- ai-agent-prompt:start -->\n\n<details>\n<summary>Prompt to fix issue</summary>\n\n```\nUpdate src/exports/options.ts to reject an empty column list before requesting an export. Preserve the existing validation error format.\n```\n\n</details>\n\n<!-- ai-agent-prompt:end -->\n<!-- fingerprinting:mock:validation -->\n<!-- This is an auto-generated comment by CodeRabbit -->",
+      "severity": "MINOR",
+      "analysis": "Mock finding: column validation runs after the export request is constructed.",
+      "advice": "Reject an empty list before constructing the export request.",
+      "prompt": "Update src/exports/options.ts to reject an empty column list before requesting an export. Preserve the existing validation error format.",
+      "file": "src/exports/options.ts",
+      "line": 18
+    },
+    {
+      "id": "mock-203",
+      "author": "CodeRabbit",
+      "timestamp": "2026-12-04T15:02:00Z",
+      "description": "Mock review summary with nested configuration and file disclosures",
+      "comment": "<!-- coderabbit-ai-generated:v1 -->\n\n**Actionable comments posted (2)**\n\n---\n\n<details>\n<summary>Fix comments</summary>\n\nReview the **two export findings** before applying changes.\n\n</details>\n\n<details>\n<summary>Prompt to fix all issues</summary>\n\n```\nCheck the export retry policy and empty-column validation in src/exports.\nApply only changes supported by the current code, then verify both cases.\n```\n\n</details>\n\n<details>\n<summary>ℹ️ Review info</summary>\n\n<details>\n<summary>⚙️ Run configuration</summary>\n\n- **Source mode**: Mock\n- **Repository**: [demo/exports](<https://gitlab.example.com/demo/exports>)\n- **Configuration**: `.coderabbit.yaml`\n\n</details>\n\n<details>\n<summary>Files selected for processing: 2</summary>\n\n* `src/exports/client.ts`\n* `src/exports/options.ts`\n\n</details>\n\n</details>\n\n<!-- This is an auto-generated comment by CodeRabbit for review status -->",
+      "severity": "NIT PICK",
+      "analysis": "Synthetic summary for testing mixed Markdown, HTML disclosures, and hidden metadata.",
+      "advice": "Expand the review info and run configuration sections to inspect nested formatting.",
+      "prompt": null
+    }
+  ]
+}

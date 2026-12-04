@@ -1,5 +1,6 @@
 {
   "title": "Mock review: order export changes",
+  "thread_url": "https://app.t3.codes/mock-environment/mock-thread",
   "comments": [
     {
       "id": "mock-101",
@@ -23,7 +24,7 @@
       "file": "src/orders/csv.ts",
       "line": 72,
       "description": "CSV export fails when product names contain quotes",
-      "comment": "Escape embedded quotes before wrapping fields in quotes.\n\n```ts\nconst name = 'A 12\" widget';\n```\n\nThe exported value should double the embedded quote.",
+      "comment": "### Escape quoted CSV fields\n\n**Escape embedded quotes** before wrapping fields in quotes. The current `formatField()` produces malformed output.\n\n```ts\nconst name = 'A 12\" widget';\n```\n\nPlease check:\n\n- Names containing quotes\n- Names containing commas\n- Names containing newlines\n\n> The exported value should double the embedded quote.\n\n| Input | Expected field |\n| --- | --- |\n| `A 12\" widget` | `\"A 12\"\" widget\"` |\n\nSee the [CSV format reference](https://www.rfc-editor.org/rfc/rfc4180).",
       "severity": "MAJOR",
       "analysis": "The current formatter wraps every field in quotes without escaping quotes in the field value. A product name containing a quote produces malformed CSV.",
       "advice": "Double embedded quotes before wrapping the field. Check commas, quotes, and newlines with a CSV parser.",
@@ -61,7 +62,7 @@
       "file": "src/orders/preview.ts",
       "line": 24,
       "description": "Reviewer mistakes plain text preview content for executable HTML",
-      "comment": "This product name could execute HTML:\n<img src=x onerror=alert('mock')>\n\nAlso check a value containing </script><script>alert('mock')</script> and Unicode such as café & 日本語.",
+      "comment": "This product name could execute HTML:\n\n```html\n<img src=x onerror=alert('mock')>\n```\n\nAlso check a value containing `</script><script>alert('mock')</script>` and Unicode such as café & 日本語.",
       "severity": "FALSE POSITIVE",
       "analysis": "The preview assigns product names through textContent. The example markup is displayed as text and never parsed as HTML.",
       "advice": "Keep the existing textContent assignment. Explain that the preview does not insert product names as HTML.",

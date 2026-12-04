@@ -21,12 +21,14 @@ Do not change any code unless the user says so. The first step is to respond to 
 
 Read [references/report-format.md](references/report-format.md) and write the analysis as a JSON file following that contract. Preserve each reviewer's comment verbatim and distinguish it from your analysis, severity assessment, and advice. Use `User` as the author for feedback supplied in the prompt. Use null for unavailable timestamps and omit unavailable source links and locations instead of inventing them.
 
+Set the report's `thread_url` to the current T3 Code thread URL using available session context or thread metadata. Accept the copied thread share URL too. Do not use the merge request URL or invent thread IDs. If the current thread URL is unavailable, omit it; the UI disables the fix button and keeps the copy action available.
+
 Generate the UI with the bundled renderer, resolving its path relative to this skill directory:
 
 ```sh
 python3 scripts/render_report.py /absolute/path/review.json --output /absolute/path/review.html
 ```
 
-The renderer validates the data and produces a standalone HTML report with severity filters, expandable original comments, source links, copyable coding prompts, and "Fix in new thread" links that open T3 Code drafts. Use it instead of generating a new UI for each review. Keep generated JSON and HTML outside the reviewed repository unless the user requests otherwise. Fix validation errors in the JSON and rerun the renderer.
+The renderer validates the data and produces a standalone HTML report with severity filters, expandable Markdown comments, source links, copyable coding prompts, and "Fix in current thread" links that prefill the originating T3 Code thread's composer. The user reviews and sends the prompt. Use it instead of generating a new UI for each review. Keep generated JSON and HTML outside the reviewed repository unless the user requests otherwise. Fix validation errors in the JSON and rerun the renderer.
 
 Display the generated report using the environment's supported HTML display tools when available. Otherwise provide a link to the HTML file. Include the JSON file so the analysis can be reused or updated. Generating a report does not authorize posting replies or changing reviewed code.
