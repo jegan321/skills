@@ -30,7 +30,7 @@ Use this template for writing content that describes a code change:
 
 ## Sections
 
-Skip all preambles and keep prose brief. Use the user's domain language from `GLOSSARY.md`.
+Skip all preambles and keep prose brief.
 
 ### Summary
 

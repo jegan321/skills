@@ -1,11 +1,11 @@
 ---
-name: unslop
+name: writing
 description: Cut AI tells from writing. Use after writing prose to finalize text.
 metadata:
-  original-author: "Lauren Tan"
+  inspired-by: "Lauren Tan's unslop skill"
 ---
 
-# Unslop
+# Writing
 
 Edit text to remove AI patterns.
 
