@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from urllib.parse import parse_qs, urlsplit
 
 from render_report import render, validate
 
@@ -63,6 +64,24 @@ class ReportTests(unittest.TestCase):
             del comment[key]
         render(self.report)
         render({"title": "No unresolved comments", "comments": []})
+
+    def test_prompt_links_preserve_text_and_respect_length_limit(self):
+        for prompt in ['Fix café & 日本語\nKeep + # ? % / and "quotes".', 'x' * 8000,
+                       'x' * 8001, '\U0001f600' * 4001, None]:
+            with self.subTest(prompt_length=len(prompt) if prompt else None):
+                self.report["comments"][0]["prompt"] = prompt
+                parser = ScriptParser()
+                parser.feed(render(self.report))
+                comment = json.loads(parser.scripts[0])["comments"][0]
+                self.assertEqual(comment["prompt"], prompt)
+                if prompt is None or len(prompt.encode("utf-16-le")) // 2 > 8000:
+                    self.assertIsNone(comment["fix_url"])
+                else:
+                    url = urlsplit(comment["fix_url"])
+                    self.assertEqual((url.scheme, url.netloc, url.path),
+                                     ("https", "app.t3.codes", "/new"))
+                    self.assertEqual(parse_qs(url.query), {"prompt": [prompt]})
+                self.assertNotIn("fix_url", self.report["comments"][0])
 
     def test_invalid_comments(self):
         cases = [

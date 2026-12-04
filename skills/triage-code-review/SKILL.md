@@ -27,6 +27,6 @@ Generate the UI with the bundled renderer, resolving its path relative to this s
 python3 scripts/render_report.py /absolute/path/review.json --output /absolute/path/review.html
 ```
 
-The renderer validates the data and produces a standalone HTML report with severity filters, expandable original comments, source links, and copyable coding prompts. Use it instead of generating a new UI for each review. Keep generated JSON and HTML outside the reviewed repository unless the user requests otherwise. Fix validation errors in the JSON and rerun the renderer.
+The renderer validates the data and produces a standalone HTML report with severity filters, expandable original comments, source links, copyable coding prompts, and "Fix in new thread" links that open T3 Code drafts. Use it instead of generating a new UI for each review. Keep generated JSON and HTML outside the reviewed repository unless the user requests otherwise. Fix validation errors in the JSON and rerun the renderer.
 
 Display the generated report using the environment's supported HTML display tools when available. Otherwise provide a link to the HTML file. Include the JSON file so the analysis can be reused or updated. Generating a report does not authorize posting replies or changing reviewed code.

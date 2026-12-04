@@ -31,6 +31,8 @@ open /tmp/triage-mock-review.html
 
 Check the severity filters, expand the original comments and coding prompts, and try copying a prompt. Timestamps are fixed fixture values, so their relative descriptions change over time.
 
+Comments with a coding prompt include a "Fix in new thread" link using [T3 Code prompt links](https://t3.codes/docs/prompt-links). It opens a draft containing the exact prompt for you to review and send. Select the project in T3 Code, since these links do not supply a repository. Prompts exceeding the 8,000-character limit have a disabled button and can still be copied in full. Comments with a null prompt have no fix button.
+
 ## Example
 
 ```json

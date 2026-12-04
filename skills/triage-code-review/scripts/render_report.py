@@ -6,7 +6,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 import sys
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 
 SEVERITIES = ("CRITICAL", "MAJOR", "MINOR", "NIT PICK", "FALSE POSITIVE", "ALREADY FIXED")
@@ -67,7 +67,11 @@ def validate(report):
 def render(report):
     validate(report)
     rendered = {**report, "comments": [
-        {**comment, "timestamp_ms": (
+        {**comment, "fix_url": (
+            "https://app.t3.codes/new?prompt=" + quote(comment["prompt"], safe="")
+            if comment["prompt"] is not None
+            and len(comment["prompt"].encode("utf-16-le")) // 2 <= 8000 else None
+        ), "timestamp_ms": (
             datetime.fromisoformat(comment["timestamp"].replace("Z", "+00:00")).timestamp() * 1000
             if comment["timestamp"] is not None else None
         )} for comment in report["comments"]

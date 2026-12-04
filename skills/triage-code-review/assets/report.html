@@ -18,7 +18,10 @@
     .meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; }
     a { color: var(--accent); }
     .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 12px; }
-    button { border: 1px solid var(--border); border-radius: 7px; padding: 8px 12px; background: var(--panel); color: var(--text); cursor: pointer; font: inherit; font-size: 13px; }
+    button, .action { border: 1px solid var(--border); border-radius: 7px; padding: 8px 12px; background: var(--panel); color: var(--text); cursor: pointer; font: inherit; font-size: 13px; }
+    .actions { margin-top: 18px; }
+    .action { display: inline-block; text-decoration: none; }
+    button:disabled { cursor: not-allowed; opacity: .6; }
     button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
     button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
     article { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin: 18px 0; overflow-wrap: anywhere; }
@@ -120,6 +123,21 @@
         const promptText = element('pre', comment.prompt);
         prompt.append(element('summary', 'Coding prompt'), promptText, copy, status);
         card.append(prompt);
+        const actions = element('div', undefined, 'actions');
+        if (comment.fix_url) {
+          const fix = element('a', 'Fix in new thread', 'action');
+          fix.href = comment.fix_url;
+          fix.target = '_blank';
+          fix.rel = 'noopener noreferrer';
+          fix.title = 'Open a draft in T3 Code to review and send. Select the project there.';
+          actions.append(fix);
+        } else {
+          const fix = element('button', 'Fix in new thread');
+          fix.type = 'button';
+          fix.disabled = true;
+          actions.append(fix, element('p', 'This prompt exceeds the 8,000-character link limit. Copy the prompt into a new T3 Code thread.', 'muted'));
+        }
+        card.append(actions);
       } else {
         card.append(element('p', 'No coding change recommended.', 'muted'));
       }
