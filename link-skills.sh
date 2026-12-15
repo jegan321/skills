@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Make this repository's skills available to Codex across all local projects
-# by symlinking them into the user's personal skills directory.
+# Make this repository's skills available to Codex and Claude Code across
+# local projects by symlinking them into their personal skills directories.
 
 set -euo pipefail
 
@@ -20,9 +20,12 @@ if (($# > 1)); then
   exit 2
 fi
 
-# Install personal skills in Codex's user-wide directory. The override is
-# useful for testing without modifying the real destination.
-skills_target_dir=${SKILLS_TARGET_DIR:-"$HOME/.agents/skills"}
+# An explicit override selects a single destination, including for isolated tests.
+if [[ -n "${SKILLS_TARGET_DIR:-}" ]]; then
+  skills_target_dirs=("$SKILLS_TARGET_DIR")
+else
+  skills_target_dirs=("$HOME/.agents/skills" "$HOME/.claude/skills")
+fi
 
 # Fail with useful errors instead of creating dangling symlinks if the
 # repository is incomplete or a source file was moved.
@@ -30,9 +33,6 @@ if [[ ! -d "$source_dir" ]]; then
   printf 'error: skills directory not found: %s\n' "$source_dir" >&2
   exit 1
 fi
-
-# Support fresh Codex installations where the destination does not exist.
-mkdir -p -- "$skills_target_dir"
 
 # Track results so the final summary shows whether every selected skill was
 # linked.
@@ -61,30 +61,34 @@ else
   skill_dirs=("$source_dir"/*)
 fi
 
-# Treat each immediate child containing SKILL.md as an installable skill.
-for skill_dir in "${skill_dirs[@]}"; do
-  [[ -d "$skill_dir" && -f "$skill_dir/SKILL.md" ]] || continue
+for skills_target_dir in "${skills_target_dirs[@]}"; do
+  mkdir -p -- "$skills_target_dir"
 
-  skill_name=${skill_dir##*/}
-  link_path="$skills_target_dir/$skill_name"
+  # Treat each immediate child containing SKILL.md as an installable skill.
+  for skill_dir in "${skill_dirs[@]}"; do
+    [[ -d "$skill_dir" && -f "$skill_dir/SKILL.md" ]] || continue
 
-  # Leave a correctly linked skill unchanged. Preserve any different file,
-  # directory, or symlink with the same name and report it as a conflict.
-  if [[ -e "$link_path" || -L "$link_path" ]]; then
-    if [[ "$link_path" -ef "$skill_dir" ]]; then
-      printf 'unchanged  %s\n' "$skill_name"
-      ((unchanged += 1))
-    else
-      printf 'conflict   %s already exists at %s\n' "$skill_name" "$link_path" >&2
-      ((conflicts += 1))
+    skill_name=${skill_dir##*/}
+    link_path="$skills_target_dir/$skill_name"
+
+    # Leave a correctly linked skill unchanged. Preserve any different file,
+    # directory, or symlink with the same name and report it as a conflict.
+    if [[ -e "$link_path" || -L "$link_path" ]]; then
+      if [[ "$link_path" -ef "$skill_dir" ]]; then
+        printf 'unchanged  %s\n' "$link_path"
+        ((unchanged += 1))
+      else
+        printf 'conflict   %s already exists at %s\n' "$skill_name" "$link_path" >&2
+        ((conflicts += 1))
+      fi
+      continue
     fi
-    continue
-  fi
 
-  # Use an absolute symlink so skills remain available from every project.
-  ln -s -- "$skill_dir" "$link_path"
-  printf 'linked     %s -> %s\n' "$skill_name" "$skill_dir"
-  ((linked += 1))
+    # Use an absolute symlink so skills remain available from every project.
+    ln -s -- "$skill_dir" "$link_path"
+    printf 'linked     %s -> %s\n' "$link_path" "$skill_dir"
+    ((linked += 1))
+  done
 done
 
 printf '\nLinked: %d; unchanged: %d; conflicts: %d\n' \

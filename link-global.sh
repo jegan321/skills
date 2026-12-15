@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Make this repository's global agent instructions available to Codex across
-# all local projects by symlinking them into the user's configuration directory.
+# Share this repository's global instructions with Codex and Claude Code
+# across local projects through symlinks in their configuration directories.
 
 set -euo pipefail
 
@@ -20,27 +20,35 @@ fi
 # The override keeps tests and one-off installations isolated from the real
 # home directory.
 codex_target_dir=${CODEX_TARGET_DIR:-"$HOME/.codex"}
-agents_link_path="$codex_target_dir/AGENTS.md"
+claude_target_dir=${CLAUDE_TARGET_DIR:-"$HOME/.claude"}
+link_paths=("$codex_target_dir/AGENTS.md" "$claude_target_dir/CLAUDE.md")
 
 if [[ ! -f "$source_file" ]]; then
   printf 'error: global instructions not found: %s\n' "$source_file" >&2
   exit 1
 fi
 
-mkdir -p -- "$codex_target_dir"
+conflicts=0
 
-# Preserve every existing file, directory, or symlink that points elsewhere.
-if [[ -e "$agents_link_path" || -L "$agents_link_path" ]]; then
-  if [[ "$agents_link_path" -ef "$source_file" ]]; then
-    printf 'unchanged  %s -> %s\n' "$agents_link_path" "$source_file"
-    exit 0
+for link_path in "${link_paths[@]}"; do
+  mkdir -p -- "$(dirname -- "$link_path")"
+
+  # Preserve every existing file, directory, or symlink that points elsewhere.
+  if [[ -e "$link_path" || -L "$link_path" ]]; then
+    if [[ "$link_path" -ef "$source_file" ]]; then
+      printf 'unchanged  %s -> %s\n' "$link_path" "$source_file"
+    else
+      printf 'conflict   %s already exists at %s\n' "${link_path##*/}" "$link_path" >&2
+      ((conflicts += 1))
+    fi
+    continue
   fi
 
-  printf 'conflict   AGENTS.md already exists at %s\n' "$agents_link_path" >&2
+  # Absolute source paths keep the links valid from any working directory.
+  ln -s -- "$source_file" "$link_path"
+  printf 'linked     %s -> %s\n' "$link_path" "$source_file"
+done
+
+if ((conflicts > 0)); then
   exit 1
 fi
-
-# Use an absolute source path so the link remains valid regardless of the
-# current working directory or how Codex discovers it.
-ln -s -- "$source_file" "$agents_link_path"
-printf 'linked     %s -> %s\n' "$agents_link_path" "$source_file"
